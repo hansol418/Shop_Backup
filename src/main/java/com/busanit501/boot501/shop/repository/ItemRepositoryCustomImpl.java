@@ -1,3 +1,4 @@
+// src/main/java/com/busanit501/boot501/shop/repository/ItemRepositoryCustomImpl.java
 package com.busanit501.boot501.shop.repository;
 
 import com.busanit501.boot501.shop.constant.ItemSellStatus;
@@ -14,114 +15,108 @@ import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.thymeleaf.util.StringUtils;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
-public class ItemRepositoryCustomImpl implements ItemRepositoryCustom{
+public class ItemRepositoryCustomImpl implements ItemRepositoryCustom {
 
-    private JPAQueryFactory queryFactory;
+    private final JPAQueryFactory queryFactory;
 
     public ItemRepositoryCustomImpl(EntityManager em){
         this.queryFactory = new JPAQueryFactory(em);
     }
 
-    private BooleanExpression searchSellStatusEq(ItemSellStatus searchSellStatus){
-        return searchSellStatus == null ? null : QItem.item.itemSellStatus.eq(searchSellStatus);
+    private BooleanExpression searchSellStatusEq(ItemSellStatus status){
+        return status == null ? null : QItem.item.itemSellStatus.eq(status);
     }
 
     private BooleanExpression regDtsAfter(String searchDateType){
-
-        LocalDateTime dateTime = LocalDateTime.now();
-
-        if(StringUtils.equals("all", searchDateType) || searchDateType == null){
+        LocalDateTime dt = LocalDateTime.now();
+        if (!StringUtils.hasText(searchDateType) || "all".equals(searchDateType)) {
             return null;
-        } else if(StringUtils.equals("1d", searchDateType)){
-            dateTime = dateTime.minusDays(1);
-        } else if(StringUtils.equals("1w", searchDateType)){
-            dateTime = dateTime.minusWeeks(1);
-        } else if(StringUtils.equals("1m", searchDateType)){
-            dateTime = dateTime.minusMonths(1);
-        } else if(StringUtils.equals("6m", searchDateType)){
-            dateTime = dateTime.minusMonths(6);
+        } else if ("1d".equals(searchDateType)) {
+            dt = dt.minusDays(1);
+        } else if ("1w".equals(searchDateType)) {
+            dt = dt.minusWeeks(1);
+        } else if ("1m".equals(searchDateType)) {
+            dt = dt.minusMonths(1);
+        } else if ("6m".equals(searchDateType)) {
+            dt = dt.minusMonths(6);
         }
-
-        return QItem.item.regTime.after(dateTime);
+        return QItem.item.regTime.after(dt);
     }
 
-    private BooleanExpression searchByLike(String searchBy, String searchQuery){
-
-        if(StringUtils.equals("itemNm", searchBy)){
-            return QItem.item.itemNm.like("%" + searchQuery + "%");
-        } else if(StringUtils.equals("createdBy", searchBy)){
-            return QItem.item.createdBy.like("%" + searchQuery + "%");
+    private BooleanExpression searchByLike(String searchBy, String query){
+        if ("itemNm".equals(searchBy) && StringUtils.hasText(query)) {
+            return QItem.item.itemNm.like("%" + query + "%");
+        } else if ("createdBy".equals(searchBy) && StringUtils.hasText(query)) {
+            return QItem.item.createdBy.like("%" + query + "%");
         }
-
         return null;
     }
 
     @Override
-    public Page<Item> getAdminItemPage(ItemSearchDto itemSearchDto, Pageable pageable) {
+    public Page<Item> getAdminItemPage(ItemSearchDto dto, Pageable pageable) {
 
         List<Item> content = queryFactory
                 .selectFrom(QItem.item)
-                .where(regDtsAfter(itemSearchDto.getSearchDateType()),
-                        searchSellStatusEq(itemSearchDto.getSearchSellStatus()),
-                        searchByLike(itemSearchDto.getSearchBy(),
-                                itemSearchDto.getSearchQuery()))
+                .where(
+                        regDtsAfter(dto.getSearchDateType()),
+                        searchSellStatusEq(dto.getSearchSellStatus()),
+                        searchByLike(dto.getSearchBy(), dto.getSearchQuery())
+                )
                 .orderBy(QItem.item.id.desc())
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
 
-        long total = queryFactory.select(Wildcard.count).from(QItem.item)
-                .where(regDtsAfter(itemSearchDto.getSearchDateType()),
-                        searchSellStatusEq(itemSearchDto.getSearchSellStatus()),
-                        searchByLike(itemSearchDto.getSearchBy(), itemSearchDto.getSearchQuery()))
-                .fetchOne()
-                ;
+        Long total = queryFactory
+                .select(Wildcard.count)
+                .from(QItem.item)
+                .where(
+                        regDtsAfter(dto.getSearchDateType()),
+                        searchSellStatusEq(dto.getSearchSellStatus()),
+                        searchByLike(dto.getSearchBy(), dto.getSearchQuery())
+                )
+                .fetchOne();
 
-        return new PageImpl<>(content, pageable, total);
+        return new PageImpl<>(content, pageable, total == null ? 0 : total);
     }
 
-    private BooleanExpression itemNmLike(String searchQuery){
-        return StringUtils.isEmpty(searchQuery) ? null : QItem.item.itemNm.like("%" + searchQuery + "%");
+    private BooleanExpression itemNmLike(String q){
+        return StringUtils.hasText(q) ? QItem.item.itemNm.like("%" + q + "%") : null;
     }
 
     @Override
-    public Page<MainItemDto> getMainItemPage(ItemSearchDto itemSearchDto, Pageable pageable) {
+    public Page<MainItemDto> getMainItemPage(ItemSearchDto dto, Pageable pageable) {
         QItem item = QItem.item;
         QItemImg itemImg = QItemImg.itemImg;
 
+        // ✅ 사용자 노출 조건(최소): 판매중 + 재고 > 0
+        BooleanExpression userVisible = item.itemSellStatus.eq(ItemSellStatus.SELL)
+                .and(item.stockNumber.gt(0));
+
         List<MainItemDto> content = queryFactory
-                .select(
-                        new QMainItemDto(
-                                item.id,
-                                item.itemNm,
-                                item.itemDetail,
-                                itemImg.imgUrl,
-                                item.price)
-                )
+                .select(new QMainItemDto(
+                        item.id, item.itemNm, item.itemDetail, itemImg.imgUrl, item.price
+                ))
                 .from(itemImg)
                 .join(itemImg.item, item)
-                .where(itemImg.repimgYn.eq("Y"))
-                .where(itemNmLike(itemSearchDto.getSearchQuery()))
+                .where(itemImg.repimgYn.eq("Y"), userVisible, itemNmLike(dto.getSearchQuery()))
                 .orderBy(item.id.desc())
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .fetch();
 
-        long total = queryFactory
+        Long total = queryFactory
                 .select(Wildcard.count)
                 .from(itemImg)
                 .join(itemImg.item, item)
-                .where(itemImg.repimgYn.eq("Y"))
-                .where(itemNmLike(itemSearchDto.getSearchQuery()))
-                .fetchOne()
-                ;
+                .where(itemImg.repimgYn.eq("Y"), userVisible, itemNmLike(dto.getSearchQuery()))
+                .fetchOne();
 
-        return new PageImpl<>(content, pageable, total);
+        return new PageImpl<>(content, pageable, total == null ? 0 : total);
     }
-
 }

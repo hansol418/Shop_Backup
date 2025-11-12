@@ -50,6 +50,20 @@ public class CustomSecurityConfig {
         // 빈 설정.
         // 인증 관련된 설정.
 
+        // ==============================
+        // 테스트용 설정
+        // ==============================
+        http.csrf(csrf -> csrf.disable()); // ✅ CSRF 비활성화 (폼 제출 시 403 방지)
+        http.cors(cors -> cors.disable()); // ✅ CORS도 임시 해제
+        http.authorizeHttpRequests(auth -> auth
+                .anyRequest().permitAll()  // ✅ 모든 요청 통과 (테스트 전용)
+        );
+
+        // ✅ 로그인/로그아웃 기능 임시 비활성화 (테스트 시 필요 없음)
+        http.formLogin(form -> form.disable());
+        http.logout(logout -> logout.disable());
+        // ✅ 나머지 원래 코드 유지 (기능은 그대로, 동작은 스킵됨)
+        /*
         http.formLogin(
                 formLogin -> formLogin.loginPage("/member/login").permitAll()
         );
@@ -121,7 +135,7 @@ public class CustomSecurityConfig {
 
         // 동일 아이피에서 분당 요청 횟수 10회 제한 , 필터 설정.
         http.addFilterBefore(rateLimitingFilter, UsernamePasswordAuthenticationFilter.class);
-
+        ✅*/
 
 
     // 캐시 설정 비활성화

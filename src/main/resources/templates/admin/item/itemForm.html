@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head><meta charset="UTF-8"><title>Admin - Item Form</title></head>
+<body>
+<h1 th:text="${#strings.isEmpty(itemFormDto.id) ? '상품 등록' : '상품 수정'}">상품 등록</h1>
+
+<p th:if="${errorMessage}" th:text="${errorMessage}" style="color:red"></p>
+
+<form th:object="${itemFormDto}"
+      th:action="${#strings.isEmpty(itemFormDto.id)} ? @{/admin/item/new} : @{/admin/item/{id}/edit(id=${itemFormDto.id})}"
+      method="post" enctype="multipart/form-data">
+
+    <div>
+        <label>상품명</label>
+        <input type="text" th:field="*{itemNm}" placeholder="상품명">
+    </div>
+
+    <div>
+        <label>가격</label>
+        <input type="number" th:field="*{price}">
+    </div>
+
+    <div>
+        <label>재고</label>
+        <input type="number" th:field="*{stockNumber}">
+    </div>
+
+    <div>
+        <label>상세설명</label><br>
+        <textarea th:field="*{itemDetail}" rows="6" cols="60"></textarea>
+    </div>
+
+    <div>
+        <label>이미지</label>
+        <input type="file" name="itemImgFile" multiple>
+    </div>
+
+    <button type="submit">저장</button>
+    <a href="/admin/item/list">목록</a>
+</form>
+</body>
+</html>
